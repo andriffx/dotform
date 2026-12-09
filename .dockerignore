@@ -1,0 +1,14 @@
+.git
+.next
+out
+node_modules
+coverage
+*.tsbuildinfo
+next-env.d.ts
+**/.env*
+**/.npmrc
+**/*.pem
+.agents
+.codex
+.aws
+.DS_Store

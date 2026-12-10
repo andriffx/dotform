@@ -9,6 +9,7 @@ import { ContentEditor } from "./content-editor";
 import { DesignEditor } from "./design-editor";
 import { encodeContent, type ContentType, type Fields } from "./qr-content";
 import { exportArtwork, initialDesign, renderArtwork, validateArtwork, type Design, type ExportFormat } from "./qr-artwork";
+import { toggleTheme } from "./theme";
 
 const formats = ["png", "svg", "jpeg", "webp", "pdf"] as const;
 
@@ -34,27 +35,39 @@ export function Dotform() {
   const [size, setSize] = useState(1024);
   const [downloading, setDownloading] = useState(false);
   const [exportError, setExportError] = useState("");
-  const [theme, setTheme] = useState<"light" | "dark">();
+  const [startupProgress, setStartupProgress] = useState(0);
+  const [introElapsed, setIntroElapsed] = useState(false);
   const fields = values[type] ?? {};
   const data = encodeContent(type, fields).toWellFormed();
   const scanSize = Math.min(size, 640);
   const current = preview?.data === data && preview.design === design && preview.scanSize === scanSize ? preview : undefined;
   const status = data ? current?.status ?? "checking" : "empty";
+  const introReady = startupProgress === 100 && introElapsed;
+  const introProgress = introReady ? 100 : Math.min(startupProgress, 90);
 
   useEffect(() => {
-    if (!data) return;
+    const timer = window.setTimeout(() => setIntroElapsed(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
+        if (!data) return;
+        setStartupProgress((progress) => Math.max(progress, 30));
         const svg = await renderArtwork(data, design);
         if (!active) return;
         const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
         const artwork = { data, design, scanSize, svg, url } as const;
         setPreview({ ...artwork, status: "checking" });
+        setStartupProgress((progress) => Math.max(progress, 70));
         const scanned = await validateArtwork(svg, data, scanSize).catch(() => false);
         if (active) setPreview({ ...artwork, status: scanned ? "verified" : "unreadable" });
       } catch {
         if (active) setPreview({ data, design, scanSize, svg: "", url: "", status: "error" });
+      } finally {
+        if (active) setStartupProgress(100);
       }
     }, 90);
     return () => {
@@ -62,11 +75,6 @@ export function Dotform() {
       window.clearTimeout(timer);
     };
   }, [data, design, scanSize]);
-
-  function toggleTheme() {
-    const dark = theme ? theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    setTheme(dark ? "light" : "dark");
-  }
 
   async function download() {
     if (!current?.svg || downloading) return;
@@ -98,11 +106,17 @@ export function Dotform() {
   }[status];
 
   return (
-    <div className="studio" data-theme={theme}>
-      <div className="studio-intro" aria-hidden="true">
+    <div className="studio">
+      <div className="studio-intro" data-ready={introReady} aria-hidden="true">
         <div className="intro-brand">
           <BrandMark />
-          <span>Dotform.</span>
+          <span className="intro-name">Dotform.</span>
+          <div className="intro-loading">
+            <div className="intro-progress">
+              <div style={{ width: `${introProgress}%` }} />
+            </div>
+            <span>{introProgress}%</span>
+          </div>
         </div>
       </div>
       <header className="masthead" id="top">
